@@ -1,0 +1,71 @@
+Two fixes on the booth tool snapshot.
+
+═══════════════════════════════════════════════════════════════════
+HARD CONSTRAINTS
+═══════════════════════════════════════════════════════════════════
+
+- Do NOT modify chain logic, database schema, or routes
+- Make ONLY the two fixes specified
+
+═══════════════════════════════════════════════════════════════════
+
+## Fix 1 — Scorecard panel containment in hero
+
+In prompts/05_snapshot.txt, the hero section's Current 
+Position Scorecard is rendering with its dark background 
+extending BELOW the hero gradient band into the white 
+space. The scorecard must be entirely contained within 
+the hero.
+
+In the SECTION 1 — HERO portion of 05_snapshot.txt, add 
+or update these explicit CSS requirements:
+
+Add to the hero section CSS requirements:
+- The hero band MUST have height: 200px (or min-height: 200px and max-height: 220px)
+- The hero band MUST have overflow: hidden
+- The hero band MUST have box-sizing: border-box
+- The hero must use display: grid with grid-template-columns: 55% 45% AND align-items: stretch
+
+Add to the scorecard panel CSS requirements:
+- height: 100% (fills the hero's 45% column)
+- box-sizing: border-box
+- max-height: 100% (must NOT extend below hero)
+- overflow: hidden (if content is too tall, hide overflow rather than extend)
+- The scorecard's rgba(0,0,0,0.4) background must NEVER 
+  extend beyond the hero gradient — if content doesn't 
+  fit, reduce font sizes (10px → 9px → 8px) before 
+  letting the panel extend
+
+Add this explicit instruction after the scorecard spec:
+"The CURRENT POSITION SCORECARD panel must fit entirely 
+within the 200px hero band. If the five rows + title + 
+bottom italic line don't fit at the specified font sizes, 
+reduce font sizes proportionally. Never let the panel's 
+dark background extend below the hero gradient."
+
+## Fix 2 — Intent Capture score extracting as 0
+
+The score extraction regex in prompt_runner.py's 
+extract_scores() function isn't matching the Intent Capture 
+pillar in the appraisal output, so it's defaulting to 0.
+
+Investigation needed FIRST:
+
+1. Find the most recent carrier with score data (likely 
+   Roehl Transport)
+2. Print the section of carrier.appraisal_text that contains 
+   the score table — specifically the line(s) for "Intent 
+   Capture" or similar
+3. Show me the literal text of that line so I can see what 
+   the appraisal actually outputs
+
+Don't modify the regex yet — show me the source text first 
+so I can identify the exact format mismatch.
+
+═══════════════════════════════════════════════════════════════════
+
+After investigation:
+1. Show me the relevant lines from Roehl's appraisal_text 
+   that should contain Intent Capture score
+2. Apply the scorecard containment fix to 05_snapshot.txt
+3. Confirm changes when done — don't redeploy yet

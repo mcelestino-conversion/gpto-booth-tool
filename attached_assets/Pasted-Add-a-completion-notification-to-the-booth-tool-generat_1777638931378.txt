@@ -1,0 +1,187 @@
+Add a completion notification to the booth tool generation 
+flow so booth staff can step away during the 3-5 minute 
+generation and know when it's ready.
+
+═══════════════════════════════════════════════════════════════════
+HARD CONSTRAINTS
+═══════════════════════════════════════════════════════════════════
+
+- Do NOT modify backend chain logic, prompts, or routes
+- Do NOT modify the database schema
+- Frontend only — changes to templates/index.html
+- Notifications must work even if the user has switched 
+  to another tab or window
+
+═══════════════════════════════════════════════════════════════════
+
+## What to build
+
+When the user submits a carrier and is redirected to the 
+appraisal page (i.e. generation complete), trigger:
+
+1. **Browser tab title flash**
+   - Change the tab title to alternate every 1 second 
+     between "✅ GPTO Ready!" and the original page title
+   - Stop flashing when document.visibilityState becomes 
+     "visible" (user returns to the tab)
+   - Restore original title when user returns
+
+2. **Soft audio chime**
+   - Play a short two-note pleasant chime when the 
+     appraisal page loads after generation
+   - Use Web Audio API — no external audio files
+   - Two notes: C5 then E5
+
+3. **Native browser notification** (opt-in)
+   - If the user has granted permission, fire a system 
+     notification: "GPTO Generation Complete" / "Your 
+     appraisal for [Carrier Name] is ready to view."
+   - Add a small button on the Input form: 
+     "🔔 Enable desktop notifications"
+   - Clicking the button triggers Notification.requestPermission()
+
+## Implementation approach
+
+Detection that we're on a "just-completed" page load:
+
+When user submits the form on the input tab, set 
+sessionStorage flag:
+sessionStorage.setItem('generation_in_progress', Date.now())
+
+When the appraisal/proposal page loads, check the flag:
+- If flag is set AND was set < 10 minutes ago → trigger 
+  notification flow + clear flag
+- If flag isn't set → normal page load, no notification
+
+This way notifications only fire when the user actually 
+just submitted a generation, not on every page navigation.
+
+## Code to add
+
+Add this script block at the bottom of templates/index.html, 
+just before </body>:
+
+<script>
+(function() {
+  // Check if a generation just completed
+  const flagTime = sessionStorage.getItem('generation_in_progress');
+  const carrierName = '{{ carrier.company_name if carrier else "" }}';
+  
+  if (flagTime && (Date.now() - parseInt(flagTime)) < 600000) {
+    // Generation just completed
+    sessionStorage.removeItem('generation_in_progress');
+    triggerCompletionNotification(carrierName);
+  }
+  
+  function triggerCompletionNotification(name) {
+    // Audio chime
+    try {
+      const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      const note = (freq, time, duration) => {
+        const osc = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        osc.frequency.value = freq;
+        osc.type = 'sine';
+        gain.gain.setValueAtTime(0.2, audioContext.currentTime + time);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + time + duration);
+        osc.connect(gain);
+        gain.connect(audioContext.destination);
+        osc.start(audioContext.currentTime + time);
+        osc.stop(audioContext.currentTime + time + duration);
+      };
+      note(523.25, 0, 0.3);
+      note(659.25, 0.15, 0.4);
+    } catch(e) { console.log('Audio chime failed:', e); }
+    
+    // Tab title flash (only if tab is hidden)
+    if (document.visibilityState === 'hidden') {
+      const originalTitle = document.title;
+      let isFlashing = true;
+      let toggle = false;
+      const flashInterval = setInterval(() => {
+        if (document.visibilityState === 'visible' || !isFlashing) {
+          clearInterval(flashInterval);
+          document.title = originalTitle;
+          return;
+        }
+        toggle = !toggle;
+        document.title = toggle ? '✅ GPTO Ready!' : originalTitle;
+      }, 1000);
+      
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          isFlashing = false;
+          document.title = originalTitle;
+        }
+      });
+    }
+    
+    // Native notification if permission granted
+    if (window.Notification && Notification.permission === 'granted') {
+      try {
+        new Notification('GPTO Generation Complete', {
+          body: name ? `Your appraisal for ${name} is ready to view.` : 'Your appraisal is ready to view.',
+          icon: '/static/favicon.ico'
+        });
+      } catch(e) { console.log('Notification failed:', e); }
+    }
+  }
+})();
+
+// Set flag when form is submitted
+document.addEventListener('DOMContentLoaded', function() {
+  const generateForm = document.querySelector('form[action="/generate"]');
+  if (generateForm) {
+    generateForm.addEventListener('submit', function() {
+      sessionStorage.setItem('generation_in_progress', Date.now());
+    });
+  }
+});
+
+// Permission button handler
+function requestNotificationPermission(btn) {
+  if (!window.Notification) {
+    btn.textContent = 'Notifications not supported';
+    btn.disabled = true;
+    return;
+  }
+  if (Notification.permission === 'granted') {
+    btn.textContent = '✓ Notifications enabled';
+    btn.disabled = true;
+    return;
+  }
+  Notification.requestPermission().then(permission => {
+    if (permission === 'granted') {
+      btn.textContent = '✓ Notifications enabled';
+      btn.disabled = true;
+    } else {
+      btn.textContent = 'Notifications blocked';
+    }
+  });
+}
+</script>
+
+Add this button to the Input form in templates/index.html, 
+near the submit button (or in a small section above the form):
+
+<button type="button" 
+        onclick="requestNotificationPermission(this)"
+        style="background: transparent; color: #666; 
+               border: 1px solid #ccc; padding: 6px 12px; 
+               border-radius: 4px; cursor: pointer;
+               font-family: 'Open Sans', sans-serif;
+               font-size: 11px; margin-bottom: 12px;">
+  🔔 Enable desktop notifications
+</button>
+
+═══════════════════════════════════════════════════════════════════
+
+After implementing:
+
+1. Confirm the script block is added before </body> in 
+   templates/index.html
+2. Confirm the notification button is added near the form
+3. Confirm no backend code was modified
+
+Don't redeploy yet — I'll review changes and trigger the 
+redeploy.

@@ -1,0 +1,32 @@
+kind = "web"
+previewPath = "/"
+title = "GPTO Appraisal Tool"
+version = "1.0.0"
+id = "artifacts/gpto-appraisal"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = ["/"]
+localPort = 8000
+
+[services.env]
+PORT = "8000"
+
+[services.development]
+run = "cd /home/runner/workspace && PORT=8000 gunicorn -c gunicorn.conf.py app:app"
+
+[services.production]
+
+[services.production.build]
+args = ["bash", "-c", "cd /home/runner/workspace && pip install -r requirements.txt"]
+
+[services.production.run]
+args = ["bash", "-c", "cd /home/runner/workspace && gunicorn -c gunicorn.conf.py app:app"]
+
+[services.production.run.env]
+PORT = "8000"

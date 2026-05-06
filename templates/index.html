@@ -1,0 +1,1248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GPTO Appraisal Tool</title>
+  <link rel="icon" type="image/png" href="/static/favicon.png">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
+  <link rel="stylesheet" href="/static/css/main.css">
+  <script>window.initialTab = {{ active_tab | tojson }};</script>
+  <script src="/static/js/main.js" defer></script>
+
+</head>
+<body class="cinematic-body" data-carrier-id="{{ carrier_id or "" }}" data-carrier-name="{{ carrier.company_name if carrier else "" }}" data-snapshot-company-name="{{ carrier.company_name if carrier else "" }}" data-snapshot-html="{{ carrier.snapshot_html | e if carrier and carrier.snapshot_html else "" }}">
+  <div class="page-shell">
+
+  <header class="cinematic-header">
+    <div class="topbar-inner">
+      <div class="topbar-title">
+        <h1>GPTO Appraisal Tool</h1>
+        <p>{{ carrier.company_name if carrier else 'Create and review carrier appraisal outputs' }}</p>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="mode-toggle" aria-label="Mode toggle">
+          <form method="POST" action="/set-mode" class="contents">
+            <input type="hidden" name="mode" value="staff">
+            <button type="submit"
+                    class="mode-toggle-btn {% if mode == 'staff' %}is-selected{% endif %}">
+              Staff
+            </button>
+          </form>
+          <form method="POST" action="/set-mode" class="contents">
+            <input type="hidden" name="mode" value="client">
+            <button type="submit"
+                    class="mode-toggle-btn {% if mode == 'client' %}is-selected{% endif %}">
+              Client
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="app-layout">
+    <aside class="app-sidebar">
+      <div class="sidebar-card">
+        <div class="sidebar-kicker">Workspace</div>
+        <div class="sidebar-carrier">{{ carrier.company_name if carrier else 'No carrier selected' }}</div>
+        <div class="sidebar-meta">{{ mode|capitalize }} mode</div>
+      </div>
+
+      {% if mode == 'staff' and carriers %}
+      <div class="sidebar-control">
+        <label class="cinematic-label">Viewing carrier</label>
+        <select id="carrier-select" class="cinematic-select">
+          <option value="" {% if not carrier or active_tab == 'input' %}selected{% endif %}>Start new appraisal</option>
+          {% for c in carriers %}
+          <option value="{{ c.carrier_id|string }}"
+            {% if active_tab != 'input' and carrier and c.carrier_id|string == carrier.carrier_id|string %}selected{% endif %}>
+            {% if loop.first %}★ {% endif %}{{ c.company_name or c.website_url or c.carrier_id[:8] }}
+            — {{ c.date_created.strftime('%b %d, %Y %H:%M') if c.date_created else '' }}{% if loop.first %} (latest){% endif %}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      {% endif %}
+
+      <nav class="cinematic-nav" id="tab-nav" aria-label="Primary navigation">
+        <button class="tab-btn" data-tab="input"><span class="nav-icon">⌁</span><span><span class="tab-label">Input</span><span class="tab-meta">Carrier intake</span></span></button>
+        {% if mode == 'staff' %}
+        <button class="tab-btn" data-tab="internal_appraisal"><span class="nav-icon">◌</span><span><span class="tab-label">Internal Appraisal</span><span class="tab-meta">Staff analysis</span></span></button>
+        {% endif %}
+        <button class="tab-btn" data-tab="client_proposal"><span class="nav-icon">□</span><span><span class="tab-label">Client Proposal</span><span class="tab-meta">Presentation narrative</span></span></button>
+        <button class="tab-btn" data-tab="deck_outline"><span class="nav-icon">▱</span><span><span class="tab-label">Deck Outline</span><span class="tab-meta">Visual story flow</span></span></button>
+        <button class="tab-btn" data-tab="package_snapshot"><span class="nav-icon">◇</span><span><span class="tab-label">Package Snapshot</span><span class="tab-meta">Printable preview</span></span></button>
+        {% if mode == 'staff' %}
+        <button class="tab-btn" data-tab="email_export"><span class="nav-icon">✉</span><span><span class="tab-label">Email Export</span><span class="tab-meta">Follow-up assets</span></span></button>
+        <button class="tab-btn" data-tab="site_manager"><span class="nav-icon">⌘</span><span><span class="tab-label">Site Manager</span><span class="tab-meta">Operational controls</span></span></button>
+        <button class="tab-btn" data-tab="gamma_deck"><span class="nav-icon">▶</span><span><span class="tab-label">Gamma Deck</span><span class="tab-meta">Generate slides</span></span></button>
+        {% endif %}
+      </nav>
+    </aside>
+
+    <div class="app-content">
+
+  <!-- FLASH MESSAGES -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="flash-stack">
+      {% for category, message in messages %}
+      <div class="flash-card {% if category == 'error' %}error{% else %}success{% endif %}">
+        <span>{{ message }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  {% endwith %}
+  <!-- MAIN CONTENT -->
+  <main class="main-content space-y-8">
+
+    <!-- ─── INPUT TAB ─── -->
+    <div id="panel-input" class="tab-panel">
+      <div class="tab-panel-shell input-layout">
+        <div class="input-primary">
+        <section class="content-card section-card">
+        <div class="section-heading"><span>Access</span><h2>Launch a new carrier appraisal</h2><p>Enter a client password or start a new staff appraisal from the details below.</p></div>
+
+        <form method="POST" action="/speakeasy-submit" class="space-y-3 mb-5" id="speakeasy-form" autocomplete="off">
+          <div>
+            <label class="cinematic-label">Speakeasy password</label>
+            <div class="flex gap-2 items-start sm:items-center flex-col sm:flex-row">
+              <input type="password" id="speakeasy-password" name="speakeasy_password"
+                     placeholder="Enter password"
+                     autocomplete="new-password"
+                     class="cinematic-input">
+              <button type="submit"
+                      class="btn-secondary whitespace-nowrap">
+                Submit
+              </button>
+            </div>
+            <div id="speakeasy-status" class="hidden process-status mt-3" aria-live="polite">
+              <div class="process-status-row">
+                <span class="process-spinner"></span>
+                <span id="speakeasy-status-text">Looking up password mapping…</span>
+              </div>
+              <div class="process-progress"><span id="speakeasy-progress-bar"></span></div>
+            </div>
+          </div>
+        </form>
+
+        </section>
+
+        <form method="POST" action="/generate" class="space-y-6" id="appraisal-form">
+        <section class="content-card section-card">
+          <div class="section-heading compact"><span>Carrier Details</span></div>
+          <div class="form-section-grid two-col">
+          <div class="field-group">
+            <label class="cinematic-label">
+              Carrier URL <span class="text-red-500">*</span>
+            </label>
+            <input type="text" name="website_url" id="website-url" required placeholder="e.g. truckinggpto.com"
+                   class="cinematic-input">
+          </div>
+
+          <div class="field-group">
+            <label class="cinematic-label">Company Name</label>
+            <input type="text" name="company_name" id="company-name" placeholder="Acme Trucking"
+                   class="cinematic-input">
+          </div>
+          </div>
+        </section>
+
+        <section class="content-card section-card">
+          <div class="section-heading compact"><span>Targeting &amp; Audience</span></div>
+          <div class="form-section-grid two-col">
+          <div class="field-group">
+            <label class="cinematic-label">Primary Recruiting Focus</label>
+            <input type="text" name="recruiting_focus" placeholder="e.g. Regional OTR, flatbed specialists"
+                   class="cinematic-input">
+          </div>
+
+          <div class="field-group">
+            <label class="cinematic-label">Target Audience</label>
+            <select name="audience_type"
+                    class="cinematic-select">
+              <option value="">— Select —</option>
+              <option value="Experienced drivers">Experienced drivers</option>
+              <option value="New drivers">New drivers</option>
+              <option value="Owner operators">Owner operators</option>
+              <option value="Team drivers">Team drivers</option>
+              <option value="Non-driving applicants">Non-driving applicants</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+
+          <div class="field-group two-col-span">
+            <label class="cinematic-label">Geography</label>
+            <input type="text" name="geography" placeholder="e.g. Southeast US, Midwest"
+                   class="cinematic-input">
+          </div>
+          </div>
+        </section>
+
+        <section class="content-card section-card">
+          <div class="section-heading compact"><span>Notes / Extras</span></div>
+          <div class="field-group">
+            <label class="cinematic-label">Notes</label>
+            <textarea name="notes" rows="4" placeholder="Any context or observations about this carrier..."
+                      class="cinematic-textarea resize-y"></textarea>
+          </div>
+          <button type="button" onclick="requestNotificationPermission(this)" class="btn-secondary mt-4">Enable desktop notifications</button>
+
+          <div class="flex gap-3 pt-2">
+            <button type="submit" id="generate-btn"
+                    class="btn-primary">
+              Generate Appraisal
+            </button>
+            <button type="button" id="reset-btn"
+                    class="btn-ghost">
+              Reset
+            </button>
+          </div>
+
+          <!-- Loading indicator (hidden until form submit) -->
+          <div id="generating-msg" class="hidden mt-4 generating-banner loading-line">
+            <div class="process-status-row">
+              <span class="process-spinner"></span>
+              <span id="generation-status-text">Starting the website review…</span>
+            </div>
+            <div class="process-progress"><span id="generation-progress-bar"></span></div>
+            <p class="process-status-help">Generating the appraisal, proposal, deck, and package snapshot usually takes around 3 minutes. Please keep this tab open.</p>
+          </div>
+        </section>
+        </form>
+        </div>
+        <aside class="content-card support-card self-start">
+          <span class="support-icon">↗</span>
+          <h3>Output sequence</h3>
+          <p>Generation creates the appraisal, client proposal, deck outline, package snapshot, and export copy when available.</p>
+          <div class="support-list">
+            <div><strong>1</strong><span>Validate carrier URL and context.</span></div>
+            <div><strong>2</strong><span>Review generated analysis and proposal tabs.</span></div>
+            <div><strong>3</strong><span>Export the polished client-ready assets.</span></div>
+          </div>
+        </aside>
+        </div>
+      </div>
+
+    <!-- ─── INTERNAL APPRAISAL TAB (Staff only) ─── -->
+    {% if mode == 'staff' %}
+    <div id="panel-internal_appraisal" class="tab-panel">
+      {% if carrier %}
+
+        {# ── Manual paste failure panel ──────────────────────────────── #}
+        {% if carrier.fetch_status in ('insufficient_content', 'blocked', 'timeout', 'error') %}
+        <div class="mb-5 alert-card {% if carrier.fetch_status in ('blocked', 'insufficient_content') %}warn{% else %}error{% endif %} space-y-4">
+          <div>
+            <p class="text-sm font-semibold mb-1
+              {% if carrier.fetch_status in ('blocked', 'insufficient_content') %}text-amber-800
+              {% else %}text-red-800{% endif %}">
+              {% if carrier.fetch_status == 'insufficient_content' %}Content Quality Issue
+              {% elif carrier.fetch_status == 'blocked' %}Site Blocked Automated Access
+              {% elif carrier.fetch_status == 'timeout' %}Site Fetch Timed Out
+              {% else %}Site Fetch Error{% endif %}
+            </p>
+            <p class="text-sm
+              {% if carrier.fetch_status in ('blocked', 'insufficient_content') %}text-amber-700
+              {% else %}text-red-700{% endif %}">
+              {{ carrier.fetch_error_message }}
+            </p>
+          </div>
+          <form method="POST" action="/manual-paste" class="space-y-3">
+            <input type="hidden" name="carrier_id" value="{{ carrier.carrier_id }}">
+            <input type="hidden" name="paste_origin" value="failure">
+            <div>
+              <label class="cinematic-label">
+                Paste recruiting page content here
+              </label>
+              <textarea name="pasted_content" rows="10"
+                        placeholder="Paste the carrier's driver-facing page content here..."
+                        class="cinematic-textarea resize-y"></textarea>
+              <p class="text-xs text-slate-400 mt-1">
+                Copy the text from the carrier's careers/drivers page and paste it here. Include role descriptions, benefits, pay information, and any driver-facing copy.
+              </p>
+            </div>
+            <button type="submit"
+                    class="btn-primary">
+              Use Pasted Content
+            </button>
+          </form>
+        </div>
+        {% endif %}
+
+        {# ── Site Fetch Debug ────────────────────────────────────────── #}
+        {% if carrier.fetch_status %}
+        <details id="fetch-debug" class="mb-5 content-card overflow-hidden">
+          <summary class="flex items-center gap-3 px-6 py-4 cursor-pointer select-none list-none">
+            <svg class="w-4 h-4 text-gray-400 transition-transform fetch-chevron" viewBox="0 0 20 20" fill="currentColor">
+              <path fill-rule="evenodd" d="M7.293 4.707a1 1 0 011.414 0L14 10l-5.293 5.293a1 1 0 01-1.414-1.414L11.586 10 6.586 5.414a1 1 0 010-1.414z" clip-rule="evenodd"/>
+            </svg>
+            <span class="text-sm font-semibold text-slate-200">Site Fetch Debug</span>
+            <span class="ml-2 pill-status {% if carrier.fetch_status in ('success', 'manual_paste') %}success{% elif carrier.fetch_status in ('blocked', 'insufficient_content') %}warn{% else %}error{% endif %}">
+              {{ carrier.fetch_status }}
+            </span>
+          </summary>
+
+          <div class="uniform-card-body border-t border-white/10 pt-4 space-y-4">
+
+            <!-- Status / domain / source row -->
+            <div class="flex flex-wrap gap-6 text-sm">
+              <div>
+                <span class="font-medium text-slate-300">Status: </span>
+                <span class="font-semibold
+                  {% if carrier.fetch_status in ('success', 'manual_paste') %}text-green-700
+                  {% elif carrier.fetch_status in ('blocked', 'insufficient_content') %}text-amber-700
+                  {% else %}text-red-700{% endif %}">
+                  {{ carrier.fetch_status }}
+                </span>
+              </div>
+              <div>
+                <span class="font-medium text-slate-300">Domain: </span>
+                <span class="text-slate-100">{{ carrier.domain or '—' }}</span>
+              </div>
+              <div>
+                <span class="font-medium text-slate-300">Content source: </span>
+                <span class="text-slate-100">
+                  {% if carrier.content_source == 'auto_fetched' %}Auto-fetched
+                  {% elif carrier.content_source == 'manual_override' %}Manually pasted (override)
+                  {% elif carrier.content_source == 'manual_after_failure' %}Manually pasted (after auto-fetch failure)
+                  {% elif carrier.content_source == 'failed' %}Failed (no content)
+                  {% else %}—{% endif %}
+                </span>
+              </div>
+              {% if carrier.fetch_error_message and carrier.fetch_status not in ('insufficient_content',) %}
+              <div class="w-full">
+                <span class="font-medium text-slate-300">Error: </span>
+                <span class="text-red-700">{{ carrier.fetch_error_message }}</span>
+              </div>
+              {% endif %}
+            </div>
+
+            <!-- Fetched pages -->
+            {% if carrier_fetched_pages %}
+            <div>
+              <p class="text-sm font-medium text-slate-300 mb-1">Fetched pages ({{ carrier_fetched_pages | length }}):</p>
+              <ul class="space-y-1">
+                {% for page_url in carrier_fetched_pages %}
+                <li class="text-sm text-blue-700 truncate">
+                  <a href="{{ page_url }}" target="_blank" rel="noopener noreferrer"
+                     class="hover:underline">{{ page_url }}</a>
+                </li>
+                {% endfor %}
+              </ul>
+            </div>
+            {% else %}
+            <div class="text-sm text-slate-400">No pages fetched.</div>
+            {% endif %}
+
+            <!-- Fetched content preview -->
+            {% if carrier.fetched_site_content %}
+            <div>
+              <p class="text-sm font-medium text-slate-300 mb-1">
+                Content
+                <span class="font-normal text-slate-400">({{ carrier.fetched_site_content | length }} chars total)</span>:
+              </p>
+              <div class="bg-white/5 rounded-lg border border-white/10 p-3 text-xs text-slate-200 font-mono leading-relaxed overflow-auto max-h-40">
+                <span id="fetch-content-preview">{{ carrier.fetched_site_content[:500] }}</span><span id="fetch-content-rest" class="hidden">{{ carrier.fetched_site_content[500:] }}</span>
+              </div>
+              {% if carrier.fetched_site_content | length > 500 %}
+              <button id="toggle-full-content"
+                      onclick="toggleFullContent()"
+                      class="mt-2 text-xs text-blue-300 hover:text-white font-medium">
+                Show full content
+              </button>
+              {% endif %}
+            </div>
+            {% else %}
+            <div class="text-sm text-slate-400">No content stored.</div>
+            {% endif %}
+
+            <!-- Override: manual paste -->
+            <details class="border border-white/10 rounded-lg overflow-hidden">
+              <summary class="px-4 py-3 text-sm font-medium text-slate-400 cursor-pointer select-none list-none flex items-center gap-2 bg-white/5 hover:bg-white/10 transition-colors">
+                <svg class="w-3.5 h-3.5 text-slate-400 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                  <path fill-rule="evenodd" d="M7.293 4.707a1 1 0 011.414 0L14 10l-5.293 5.293a1 1 0 01-1.414-1.414L11.586 10 6.586 5.414a1 1 0 010-1.414z" clip-rule="evenodd"/>
+                </svg>
+                Override: content looks wrong? Paste manually instead
+              </summary>
+              <div class="px-4 py-4 space-y-3">
+                <form method="POST" action="/manual-paste" class="space-y-3">
+                  <input type="hidden" name="carrier_id" value="{{ carrier.carrier_id }}">
+                  <input type="hidden" name="paste_origin" value="override">
+                  <textarea name="pasted_content" rows="10"
+                            placeholder="Paste the carrier's driver-facing page content here..."
+                            class="cinematic-textarea resize-y"></textarea>
+                  <p class="text-xs text-slate-400">
+                    Copy the text from the carrier's careers/drivers page and paste it here. Include role descriptions, benefits, pay information, and any driver-facing copy.
+                  </p>
+                  <button type="submit"
+                          class="btn-primary">
+                    Use Pasted Content
+                  </button>
+                </form>
+              </div>
+            </details>
+
+          </div>
+        </details>
+        {% endif %}
+
+        {# ── Score grid + appraisal ──────────────────────────────────── #}
+        {% if carrier.appraisal_text %}
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
+          {% set scores = [
+            ('Total', carrier.score_total, 'bg-blue-600'),
+            ('Technical', carrier.technical_score, 'bg-slate-600'),
+            ('AI Search', carrier.ai_search_score, 'bg-violet-600'),
+            ('Intent', carrier.intent_score, 'bg-emerald-600'),
+            ('Authority', carrier.authority_score, 'bg-amber-600'),
+            ('Growth', carrier.growth_score, 'bg-rose-600'),
+          ] %}
+          {% for label, score, color in scores %}
+          <div class="content-card p-4 text-center">
+            <div class="text-2xl font-bold text-white">{{ score if score is not none else '—' }}</div>
+            <div class="text-xs font-medium text-slate-400 mt-1">{{ label }}</div>
+            {% if label == 'Total' and score is not none %}
+            <div class="progress-track">
+              <div class="{{ color }} progress-fill" style="width: {{ [(score / 100 * 100)|int, 100]|min }}%"></div>
+            </div>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+
+        <div class="content-card output-card">
+          <div class="output-toolbar">
+            <h2 class="text-base font-semibold text-white">Internal Appraisal</h2>
+            <button class="copy-btn text-sm text-blue-300 hover:text-white font-medium"
+                    data-target="appraisal-content">Copy to clipboard</button>
+          </div>
+          <div class="uniform-card-body text-sm text-slate-100 leading-relaxed">
+            <div id="appraisal-content" class="prose-content">{{ carrier.appraisal_text }}</div>
+          </div>
+        </div>
+
+        <div class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm text-slate-400">
+          <div class="mini-stat">
+            <div class="mini-stat-label">Status</div>
+            <div class="mini-stat-value">{{ carrier.appraisal_status }}</div>
+          </div>
+          <div class="mini-stat">
+            <div class="mini-stat-label">Priority tier</div>
+            <div class="mini-stat-value">{{ carrier.priority_tier or '—' }}</div>
+          </div>
+          <div class="mini-stat">
+            <div class="mini-stat-label">Booth target</div>
+            <div class="mini-stat-value">{{ 'Yes' if carrier.booth_target else 'No' }}</div>
+          </div>
+        </div>
+
+        {% elif not carrier.fetch_status %}
+        <div class="content-card cinematic-empty">
+          <p class="text-base">No appraisal generated yet.</p>
+          <p class="text-sm mt-1">Use the Input tab to run a new appraisal.</p>
+        </div>
+        {% endif %}
+
+      {% else %}
+        <div class="content-card cinematic-empty">
+          {% if not carrier %}
+          <p class="text-base">Select a carrier to view the internal appraisal.</p>
+          {% else %}
+          <p class="text-base">No appraisal generated yet.</p>
+          <p class="text-sm mt-1">Use the Input tab to run a new appraisal.</p>
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- ─── CLIENT PROPOSAL TAB ─── -->
+    <div id="panel-client_proposal" class="tab-panel">
+      {% if carrier and carrier.proposal_text %}
+        <div class="content-card output-card">
+          <div class="output-toolbar">
+            <div>
+              <h2 class="text-base font-semibold text-white">Client Proposal</h2>
+              {% if carrier.intervention_label %}
+              <p class="text-sm text-slate-400 mt-0.5">{{ carrier.intervention_label }}</p>
+              {% endif %}
+            </div>
+            <button class="copy-btn text-sm text-blue-300 hover:text-white font-medium"
+                    data-target="proposal-content">Copy to clipboard</button>
+          </div>
+          <div class="uniform-card-body text-sm text-slate-100 leading-relaxed">
+            <div id="proposal-content" class="prose-content">{{ carrier.proposal_text }}</div>
+          </div>
+        </div>
+      {% else %}
+        <div class="content-card cinematic-empty">
+          {% if not carrier %}
+          <p class="text-base">Select a carrier to view the client proposal.</p>
+          {% else %}
+          <p class="text-base">No proposal generated yet.</p>
+          <p class="text-sm mt-1">Use the Input tab to run a new appraisal.</p>
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
+
+    <!-- ─── DECK OUTLINE TAB ─── -->
+    <div id="panel-deck_outline" class="tab-panel">
+      {% if carrier and carrier.deck_text %}
+
+        {% if carrier.gamma_status == 'complete' and carrier.gamma_deck_url %}
+        <!-- Gamma deck ready -->
+        <div class="content-card output-card mb-4">
+          <div class="uniform-card-body">
+            <h2 class="text-base font-semibold text-white mb-4">Visual Presentation</h2>
+            <div class="stack-responsive">
+              <a href="{{ carrier.gamma_deck_url }}" target="_blank" rel="noopener noreferrer"
+                 class="btn-primary">
+                View Deck in Gamma
+              </a>
+              {% if carrier.gamma_pdf_url %}
+              <a href="{{ carrier.gamma_pdf_url }}" target="_blank" rel="noopener noreferrer"
+                 class="btn-secondary">
+                Download as PDF
+              </a>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+
+        <!-- Collapsible deck outline -->
+        <details class="content-card output-card">
+          <summary class="uniform-card-header cursor-pointer text-sm font-medium text-slate-300 hover:text-white select-none list-none flex items-center justify-between">
+            <span>View deck outline text</span>
+            <span class="text-slate-400 text-xs">▼</span>
+          </summary>
+          <div class="uniform-card-body border-t border-white/10">
+            <div class="flex justify-end pt-3 pb-2">
+              <button class="copy-btn text-sm text-blue-300 hover:text-white font-medium"
+                      data-target="deck-content">Copy to clipboard</button>
+            </div>
+            <div id="deck-content" class="prose-content text-sm text-slate-100 leading-relaxed">{{ carrier.deck_text }}</div>
+          </div>
+        </details>
+
+        {% else %}
+        <!-- Gamma unavailable or failed — show full outline -->
+        {% if carrier.gamma_status == 'credits_exhausted' %}
+        <div class="alert-card error mb-4 text-sm">
+          <strong>Gamma deck unavailable — account credits exhausted.</strong>
+          The deck outline is shown below. To restore Gamma deck generation, top up credits at
+          <a href="https://gamma.app/settings/billing" target="_blank" rel="noopener noreferrer" class="underline font-semibold">gamma.app/settings/billing</a>.
+        </div>
+        {% elif carrier.gamma_status == 'failed' %}
+        <div class="alert-card warn mb-4 text-sm">
+          Gamma deck generation failed — deck outline is shown below instead.
+        </div>
+        {% elif carrier.gamma_status is not none and carrier.gamma_status not in ('complete', 'pending') %}
+        <div class="alert-card warn mb-4 text-sm">
+          Gamma deck generation unavailable — deck outline below.
+        </div>
+        {% endif %}
+
+        <div class="content-card output-card">
+          <div class="output-toolbar">
+            <div>
+              <h2 class="text-base font-semibold text-white">Deck Outline</h2>
+              {% if carrier.slide_count %}
+              <p class="text-sm text-slate-400 mt-0.5">{{ carrier.slide_count }} slides</p>
+              {% endif %}
+            </div>
+            <button class="copy-btn text-sm text-blue-300 hover:text-white font-medium"
+                    data-target="deck-content">Copy to clipboard</button>
+          </div>
+          <div class="uniform-card-body text-sm text-slate-100 leading-relaxed">
+            <div id="deck-content" class="prose-content">{{ carrier.deck_text }}</div>
+          </div>
+        </div>
+        {% endif %}
+
+      {% else %}
+        <div class="content-card cinematic-empty">
+          {% if not carrier %}
+          <p class="text-base">Select a carrier to view the deck outline.</p>
+          {% else %}
+          <p class="text-base">No deck outline generated yet.</p>
+          <p class="text-sm mt-1">Use the Input tab to run a new appraisal.</p>
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
+
+    <!-- ─── PACKAGE SNAPSHOT TAB ─── -->
+    <div id="panel-package_snapshot" class="tab-panel">
+      {% if carrier and carrier.snapshot_status == 'complete' and carrier.snapshot_html %}
+
+        <!-- Toolbar -->
+        <div class="stack-responsive mb-3">
+          <button onclick="downloadSnapshotPDF(this)"
+                  class="btn-primary">
+            Download PDF
+          </button>
+          <button onclick="downloadSnapshotImage(this)"
+                  class="btn-secondary">
+            Download as Image
+          </button>
+          <button onclick="printSnapshot()"
+                  class="btn-secondary">
+            Print
+          </button>
+          <button onclick="downloadSnapshot()"
+                  class="btn-secondary">
+            Download HTML
+          </button>
+          {% if carrier and mode != 'client' %}
+          <form method="POST" action="/regenerate-snapshot/{{ carrier.carrier_id }}" style="margin:0;">
+            <button type="submit"
+                    class="btn-amber"
+                    onclick="return confirm('Regenerate the Package Snapshot using the stored proposal? This will take ~30–60 seconds.')">
+              Regenerate Snapshot
+            </button>
+          </form>
+          {% endif %}
+        </div>
+
+        <!-- Iframe rendering the snapshot -->
+        <div class="content-card overflow-hidden">
+          <iframe id="snapshot-frame"
+                  style="width:100%; height:820px; border:none; display:block;"
+                  sandbox="allow-scripts allow-same-origin">
+          </iframe>
+        </div>
+
+        <script>
+          (function () {
+            var snapshotHtml = {{ carrier.snapshot_html | tojson }};
+            var frame = document.getElementById('snapshot-frame');
+            if (frame && snapshotHtml) { frame.srcdoc = snapshotHtml; }
+          })();
+
+          var _snapshotHtml = {{ carrier.snapshot_html | tojson }};
+          var _snapshotCompanyName = {{ (carrier.company_name or 'carrier') | tojson }};
+
+          function _getSlug() {
+            return _snapshotCompanyName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'carrier';
+          }
+
+          function _loadScript(src) {
+            return new Promise(function(resolve, reject) {
+              if (document.querySelector('script[src="' + src + '"]')) { resolve(); return; }
+              var s = document.createElement('script');
+              s.src = src;
+              s.onload = resolve;
+              s.onerror = reject;
+              document.head.appendChild(s);
+            });
+          }
+
+          async function _renderSnapshotCanvas() {
+            await _loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+
+            var hiddenFrame = document.createElement('iframe');
+            hiddenFrame.style.cssText = 'position:fixed;left:-9999px;top:0;width:1400px;height:900px;border:none;visibility:hidden;';
+            document.body.appendChild(hiddenFrame);
+
+            await new Promise(function(resolve) {
+              hiddenFrame.addEventListener('load', resolve, { once: true });
+              hiddenFrame.srcdoc = _snapshotHtml;
+            });
+
+            await new Promise(function(r) { setTimeout(r, 1500); });
+
+            var canvas = await html2canvas(hiddenFrame.contentDocument.body, {
+              scale: 2,
+              useCORS: true,
+              allowTaint: true,
+              width: 1400,
+              height: 900,
+              windowWidth: 1400,
+              windowHeight: 900,
+              scrollX: 0,
+              scrollY: 0,
+              x: 0,
+              y: 0,
+              logging: false,
+            });
+
+            document.body.removeChild(hiddenFrame);
+            return canvas;
+          }
+
+          async function downloadSnapshotPDF(btn) {
+            var origText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = 'Generating PDF…';
+            try {
+              await _loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+              var canvas = await _renderSnapshotCanvas();
+              var { jsPDF } = window.jspdf;
+              var pdf = new jsPDF({ orientation: 'landscape', unit: 'px', format: [1400, 900], hotfixes: ['px_scaling'] });
+              var imgData = canvas.toDataURL('image/jpeg', 0.95);
+              pdf.addImage(imgData, 'JPEG', 0, 0, 1400, 900);
+              pdf.save(_getSlug() + '-package-snapshot.pdf');
+            } catch(e) {
+              console.error('PDF generation error:', e);
+              alert('PDF generation failed. Try the Print option instead.');
+            } finally {
+              btn.disabled = false;
+              btn.textContent = origText;
+            }
+          }
+
+          async function downloadSnapshotImage(btn) {
+            var origText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = 'Generating Image…';
+            try {
+              var canvas = await _renderSnapshotCanvas();
+              var link = document.createElement('a');
+              link.download = _getSlug() + '-package-snapshot.png';
+              link.href = canvas.toDataURL('image/png');
+              document.body.appendChild(link);
+              link.click();
+              document.body.removeChild(link);
+            } catch(e) {
+              console.error('Image generation error:', e);
+              alert('Image generation failed. Try the Print option instead.');
+            } finally {
+              btn.disabled = false;
+              btn.textContent = origText;
+            }
+          }
+
+          function printSnapshot() {
+            var landscapeOverride = '<style>@page { size: landscape; margin: 0; } html, body { margin: 0 !important; padding: 0 !important; }</style>';
+            var html = _snapshotHtml.indexOf('</head>') !== -1
+              ? _snapshotHtml.replace('</head>', landscapeOverride + '</head>')
+              : landscapeOverride + _snapshotHtml;
+            var win = window.open('', '_blank');
+            if (!win) { alert('Please allow pop-ups for this site, then try again.'); return; }
+            win.document.open();
+            win.document.write(html);
+            win.document.close();
+            win.focus();
+            win.addEventListener('load', function () { win.print(); }, { once: true });
+          }
+
+          function downloadSnapshot() {
+            var blob = new Blob([_snapshotHtml], { type: 'text/html' });
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = _getSlug() + '-package-snapshot.html';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+          }
+        </script>
+
+      {% elif carrier and carrier.snapshot_status == 'pending' %}
+        <div class="content-card cinematic-empty">
+          <p class="text-base">Package snapshot is being generated…</p>
+        </div>
+
+      {% else %}
+        <div class="content-card cinematic-empty">
+          {% if not carrier %}
+          <p class="text-base">Select a carrier to view the package snapshot.</p>
+          {% else %}
+          <p class="text-base">Package snapshot unavailable for this carrier.</p>
+          {% endif %}
+          {% if carrier and mode != 'client' and carrier.proposal_text %}
+          <form method="POST" action="/regenerate-snapshot/{{ carrier.carrier_id }}" class="mt-6">
+            <button type="submit"
+                    class="btn-amber"
+                    onclick="return confirm('Regenerate the Package Snapshot using the stored proposal? This will take ~30–60 seconds.')">
+              Regenerate Snapshot
+            </button>
+          </form>
+          {% endif %}
+          {% if carrier and carrier.snapshot_html %}
+          <div class="mt-4 text-left text-xs text-slate-400 font-mono bg-white/5 border border-white/10 rounded p-4 max-h-64 overflow-auto">
+            {{ carrier.snapshot_html[:2000] }}
+          </div>
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
+
+    <!-- ─── EMAIL / FOLLOW-UP EXPORT TAB ─── -->
+    {% if mode == 'staff' %}
+    <div id="panel-email_export" class="tab-panel">
+      {% if carrier and carrier.teaser_subject_1 %}
+
+        <div class="space-y-4">
+
+          {% if carrier.teaser_hook %}
+            <!-- Subject lines (parsed — Stage 6+) -->
+            <div class="content-card">
+              <div class="output-toolbar">
+                <h2 class="text-base font-semibold text-white">Subject Lines</h2>
+                <button class="copy-btn text-sm text-blue-300 hover:text-white font-medium"
+                        data-target="subjects-content">Copy to clipboard</button>
+              </div>
+              <div class="uniform-card-body text-sm text-slate-100 space-y-2">
+                <pre id="subjects-content">Option A: {{ carrier.teaser_subject_1 }}
+Option B: {{ carrier.teaser_subject_2 }}</pre>
+              </div>
+            </div>
+
+            <!-- Teaser copy (parsed — Stage 6+) -->
+            <div class="content-card">
+              <div class="output-toolbar">
+                <h2 class="text-base font-semibold text-white">Teaser Copy</h2>
+                <button class="copy-btn text-sm text-blue-300 hover:text-white font-medium"
+                        data-target="teaser-content">Copy to clipboard</button>
+              </div>
+              <div class="uniform-card-body text-sm text-slate-100 space-y-3 leading-relaxed">
+                <pre id="teaser-content">Hook: {{ carrier.teaser_hook }}
+
+Observation: {{ carrier.teaser_observation }}
+
+CTA: {{ carrier.teaser_cta }}</pre>
+              </div>
+            </div>
+
+            <!-- Follow-up email (parsed — Stage 6+) -->
+            <div class="content-card">
+              <div class="output-toolbar">
+                <h2 class="text-base font-semibold text-white">Follow-up Email Body</h2>
+                <button class="copy-btn text-sm text-blue-300 hover:text-white font-medium"
+                        data-target="followup-content">Copy to clipboard</button>
+              </div>
+              <div class="uniform-card-body text-sm text-slate-100 leading-relaxed">
+                <div id="followup-content" class="prose-content">{{ carrier.followup_email_body }}</div>
+              </div>
+            </div>
+
+          {% else %}
+            <!-- Raw teaser output (Stage 3 — field parsing added in Stage 6) -->
+            <div class="content-card">
+              <div class="output-toolbar">
+                <h2 class="text-base font-semibold text-white">Teaser &amp; Outreach Fields</h2>
+                <button class="copy-btn text-sm text-blue-300 hover:text-white font-medium"
+                        data-target="teaser-raw-content">Copy to clipboard</button>
+              </div>
+              <div class="uniform-card-body text-sm text-slate-100 leading-relaxed">
+                <div id="teaser-raw-content" class="prose-content">{{ carrier.teaser_subject_1 }}</div>
+              </div>
+            </div>
+          {% endif %}
+
+        </div>
+
+      {% else %}
+        <div class="content-card cinematic-empty">
+          {% if not carrier %}
+          <p class="text-base">Select a carrier to view the email export.</p>
+          {% else %}
+          <p class="text-base">No email content generated yet.</p>
+          <p class="text-sm mt-1">Use the Input tab to run a new appraisal.</p>
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% if mode == 'staff' %}
+    <div id="panel-site_manager" class="tab-panel">
+      <div class="flex flex-col gap-6">
+        <div class="content-card p-6">
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h3 class="text-base font-semibold text-gray-800">Bulk import sites</h3>
+              <p class="text-sm text-gray-500 mt-1">Upload a CSV, XLSX, or XLS file with password, client_url, and client_name columns.</p>
+            </div>
+            <a href="{{ url_for('site_manager_template') }}" class="btn-secondary whitespace-nowrap">Download template</a>
+          </div>
+          <form method="POST" action="/site-manager/import" enctype="multipart/form-data" class="flex flex-wrap items-center gap-3 mt-4">
+            <input type="file" name="site_manager_file" accept=".csv,.xlsx,.xls" required class="cinematic-input" style="max-width:320px;">
+            <button type="submit" class="btn-primary">Preview Import</button>
+          </form>
+        </div>
+
+        <!-- Site form modal -->
+        <div id="site-modal-backdrop" class="site-modal-backdrop" style="display:none;" aria-modal="true" role="dialog">
+          <div class="site-modal-box">
+            <div class="flex items-center justify-between mb-5">
+              <h2 id="site-modal-title" class="text-lg font-semibold text-gray-900">Add New Site</h2>
+              <button type="button" id="site-modal-close" class="btn-ghost" style="min-height:32px;padding:4px 10px;font-size:1.1rem;line-height:1;">×</button>
+            </div>
+            <form method="POST" action="/site-manager" class="space-y-4" id="site-manager-form">
+              <input type="hidden" name="site_id" id="site-id">
+
+              <div>
+                <label class="cinematic-label">Speakeasy password <span class="text-red-500">*</span></label>
+                <input type="text" name="password" id="site-password" required placeholder="e.g. acme2025" class="cinematic-input">
+              </div>
+
+              <div>
+                <label class="cinematic-label">Carrier name</label>
+                <input type="text" name="carrier_name" id="site-carrier-name" placeholder="Acme Trucking" class="cinematic-input">
+              </div>
+
+              <div>
+                <label class="cinematic-label">Website URL <span class="text-red-500">*</span></label>
+                <input type="text" name="website_url" id="site-website-url" required placeholder="https://example.com/careers" class="cinematic-input">
+              </div>
+
+              <label class="field-checkbox">
+                <input type="checkbox" name="is_active" id="site-is-active" checked class="rounded">
+                Active
+              </label>
+
+              <div class="form-actions pt-2">
+                <button type="submit" class="btn-primary">Save Site</button>
+                <button type="button" id="site-manager-reset" class="btn-ghost">Clear</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div class="content-card overflow-hidden">
+          <div class="uniform-card-header">
+            <div>
+              <h3 class="text-base font-semibold text-white">Saved Password Mappings</h3>
+              <p class="text-sm text-slate-400 mt-1">These mappings power the client-mode password lookup.</p>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              {% if speakeasy_sites %}
+              <input type="text" id="site-filter" placeholder="Filter by name, password, URL…" class="cinematic-input" style="max-width:240px;min-height:38px;padding:8px 12px;">
+              {% endif %}
+              <button type="button" id="site-add-btn" class="btn-primary" style="min-height:38px;padding:8px 16px;font-size:0.875rem;white-space:nowrap;">+ Add New Site</button>
+            </div>
+          </div>
+
+          {% if speakeasy_sites %}
+          <div class="overflow-x-auto">
+            <table class="min-w-full text-sm" id="site-manager-table">
+              <thead>
+                <tr class="border-b border-gray-200 bg-gray-50">
+                  <th class="site-th px-6 py-3 text-left font-semibold text-gray-600 cursor-pointer select-none whitespace-nowrap" data-col="name">Carrier Name <span class="sort-icon text-gray-400">↕</span></th>
+                  <th class="site-th px-6 py-3 text-left font-semibold text-gray-600 cursor-pointer select-none whitespace-nowrap" data-col="status">Status <span class="sort-icon text-gray-400">↕</span></th>
+                  <th class="site-th px-6 py-3 text-left font-semibold text-gray-600 cursor-pointer select-none whitespace-nowrap" data-col="password">Password <span class="sort-icon text-gray-400">↕</span></th>
+                  <th class="site-th px-6 py-3 text-left font-semibold text-gray-600 cursor-pointer select-none whitespace-nowrap" data-col="url">URL <span class="sort-icon text-gray-400">↕</span></th>
+                  <th class="site-th px-6 py-3 text-left font-semibold text-gray-600 cursor-pointer select-none whitespace-nowrap" data-col="updated">Updated <span class="sort-icon text-gray-400">↕</span></th>
+                  <th class="px-6 py-3 text-left font-semibold text-gray-600 whitespace-nowrap">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="site-manager-tbody" class="divide-y divide-gray-100">
+                {% for site in speakeasy_sites %}
+                <tr class="hover:bg-gray-50 transition-colors"
+                    data-name="{{ (site.carrier_name or '') | lower }}"
+                    data-status="{{ 'active' if site.is_active else 'inactive' }}"
+                    data-password="{{ site.password | lower }}"
+                    data-url="{{ site.website_url | lower }}"
+                    data-updated="{{ site.date_updated.strftime('%Y-%m-%d %H:%M') if site.date_updated else '' }}">
+                  <td class="px-6 py-4 font-medium text-gray-900">{{ site.carrier_name or 'Unnamed carrier' }}</td>
+                  <td class="px-6 py-4">
+                    <span class="pill-status {% if site.is_active %}success{% else %}warn{% endif %}">
+                      {{ 'Active' if site.is_active else 'Inactive' }}
+                    </span>
+                  </td>
+                  <td class="px-6 py-4 text-gray-700 font-mono text-xs">{{ site.password }}</td>
+                  <td class="px-6 py-4 text-gray-600 break-all" style="max-width:260px;">{{ site.website_url }}</td>
+                  <td class="px-6 py-4 text-gray-500 whitespace-nowrap">{{ site.date_updated.strftime('%b %d, %Y %H:%M') if site.date_updated else '—' }}</td>
+                  <td class="px-6 py-4">
+                    <div class="flex gap-2">
+                      <button type="button"
+                              class="site-edit-btn btn-secondary"
+                              style="min-height:34px;padding:6px 14px;font-size:0.84rem;"
+                              data-site-id="{{ site.id }}"
+                              data-password="{{ site.password }}"
+                              data-carrier-name="{{ site.carrier_name or '' }}"
+                              data-website-url="{{ site.website_url }}"
+                              data-is-active="{{ 'true' if site.is_active else 'false' }}">
+                        Edit
+                      </button>
+                      <form method="POST" action="/site-manager/{{ site.id }}/delete" onsubmit="return confirm('Delete this site manager entry?');">
+                        <button type="submit" class="btn-danger" style="min-height:34px;padding:6px 14px;font-size:0.84rem;">Delete</button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+                {% endfor %}
+                <tr id="site-no-results" style="display:none;">
+                  <td colspan="6" class="px-6 py-10 text-center text-gray-400">No mappings match your filter.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-4 px-6 py-4 border-t border-gray-200">
+            <div class="flex items-center gap-2">
+              <label class="text-sm text-gray-500" for="site-page-size">Rows per page:</label>
+              <select id="site-page-size" class="text-sm border border-gray-200 rounded-lg px-2 py-1 bg-white focus:outline-none focus:border-blue-400">
+                <option value="10" selected>10</option>
+                <option value="25">25</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-3">
+              <span id="site-page-info" class="text-sm text-gray-500"></span>
+              <div class="flex gap-1">
+                <button id="site-prev-btn" class="btn-ghost" style="min-height:34px;padding:6px 12px;font-size:0.84rem;">← Prev</button>
+                <button id="site-next-btn" class="btn-ghost" style="min-height:34px;padding:6px 12px;font-size:0.84rem;">Next →</button>
+              </div>
+            </div>
+          </div>
+          {% else %}
+          <div class="cinematic-empty">
+            <p class="text-base">No site mappings yet.</p>
+            <p class="text-sm mt-1">Add a password and website on the left to enable client self-serve runs.</p>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if import_preview_rows %}
+      <div class="content-card mt-6 overflow-hidden">
+        <div class="uniform-card-header">
+          <h3 class="text-base font-semibold text-white">Import Preview</h3>
+          <p class="text-sm text-slate-400 mt-1">Review the rows below before applying changes to saved password mappings.</p>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-gray-200 text-sm">
+            <thead>
+              <tr class="text-left text-slate-400">
+                <th class="px-6 py-3 font-medium">Row</th>
+                <th class="px-6 py-3 font-medium">Action</th>
+                <th class="px-6 py-3 font-medium">Password</th>
+                <th class="px-6 py-3 font-medium">Client URL</th>
+                <th class="px-6 py-3 font-medium">Client Name</th>
+                <th class="px-6 py-3 font-medium">Notes</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-200">
+              {% for row in import_preview_rows %}
+              <tr>
+                <td class="px-6 py-4 text-slate-300">{{ row.row_number }}</td>
+                <td class="px-6 py-4">
+                  <span class="pill-status {% if row.action == 'skip' %}warn{% else %}success{% endif %}">{{ row.action|title }}</span>
+                </td>
+                <td class="px-6 py-4 text-slate-200">{{ row.password or '—' }}</td>
+                <td class="px-6 py-4 text-slate-200 break-all">{{ row.website_url or '—' }}</td>
+                <td class="px-6 py-4 text-slate-200">{{ row.carrier_name or '—' }}</td>
+                <td class="px-6 py-4 text-slate-400">{{ row.issues|join('; ') if row.issues else 'Ready' }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <form method="POST" action="/site-manager/import/confirm" class="flex gap-3 px-6 py-5 border-t border-white/10">
+          <input type="hidden" name="import_preview_payload" value='{{ import_preview_payload | e }}'>
+          <button type="submit" class="btn-primary">Confirm Import</button>
+          <a href="{{ url_for('index', tab='site_manager') }}" class="btn-ghost">Cancel</a>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% if mode == 'staff' %}
+    <!-- ═══════════════════════════════ GAMMA DECK TAB ═══════════════════════════════ -->
+    <div id="panel-gamma_deck" class="tab-panel" role="tabpanel">
+      <div class="panel-header">
+        <h2 class="panel-title">Gamma Deck Generator</h2>
+        <p class="panel-subtitle">Paste a deck outline below and Gamma will generate a full PDF presentation.</p>
+      </div>
+
+      {% if gamma_result %}
+      <div class="content-card mb-6">
+        <div class="uniform-card-header">
+          <h3 class="text-base font-semibold text-white">Generation Result</h3>
+        </div>
+        <div class="p-6">
+          {% if gamma_result.status in ('success', 'complete') %}
+          <div class="flex items-center gap-3 mb-4">
+            <span class="pill-status success">Success</span>
+            <span class="text-sm text-slate-300">Your Gamma deck is ready.</span>
+          </div>
+          <div class="flex flex-wrap gap-3">
+            {% if gamma_result.gamma_url %}
+            <a href="{{ gamma_result.gamma_url }}" target="_blank" rel="noopener noreferrer" class="btn-primary">
+              Open Gamma Deck ↗
+            </a>
+            {% endif %}
+            {% if gamma_result.pdf_url %}
+            <a href="{{ gamma_result.pdf_url }}" target="_blank" rel="noopener noreferrer" class="btn-secondary">
+              Download PDF ↓
+            </a>
+            {% endif %}
+          </div>
+          {% else %}
+          <div class="flex items-center gap-3">
+            <span class="pill-status warn">Failed</span>
+            <span class="text-sm text-red-300">{{ gamma_result.error_message or 'Generation did not complete. Please try again.' }}</span>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+
+      <div class="content-card">
+        <div class="uniform-card-header">
+          <div>
+            <h3 class="text-base font-semibold text-white">Deck Outline</h3>
+            <p class="text-sm text-slate-400 mt-1">Paste your 20-slide outline in plain text. Gamma uses this to build each slide.</p>
+          </div>
+          <button type="button" id="gamma-sample-btn" class="btn-secondary" style="white-space:nowrap;">Load Sample Template</button>
+        </div>
+        <div class="p-6">
+          <form method="POST" action="/gamma-generate" id="gamma-deck-form">
+            <label class="cinematic-label" for="gamma-deck-text">Deck Outline Text</label>
+            <textarea
+              id="gamma-deck-text"
+              name="deck_text"
+              class="cinematic-textarea"
+              rows="24"
+              placeholder="Paste your deck outline here…&#10;&#10;Example:&#10;Slide 1 – Title: [Carrier Name] × GPTO&#10;Slide 2 – The Recruiting Gap&#10;…"
+              required></textarea>
+            <div class="flex items-center gap-4 mt-5">
+              <button type="submit" class="btn-primary" id="gamma-submit-btn">
+                <span id="gamma-btn-text">Generate Deck via Gamma</span>
+                <span id="gamma-btn-spinner" style="display:none;" class="process-spinner ml-2"></span>
+              </button>
+              <span id="gamma-status-msg" class="text-sm text-slate-400" style="display:none;">
+                Generating… this can take 1–3 minutes. Please wait.
+              </span>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+  </main>
+    </div>
+  </div>
+  </div>
+
+<script>
+(function () {
+  var SAMPLE_TEMPLATE = [
+    "Slide 1 – Title Slide",
+    "Carrier Name × GPTO Partnership",
+    "Confidential recruiting partnership overview",
+    "",
+    "Slide 2 – The Recruiting Gap",
+    "Driver shortage is the #1 bottleneck for growth",
+    "Most carriers lose 20–40% of leads before first contact",
+    "Traditional job boards deliver volume, not quality",
+    "",
+    "Slide 3 – Who We Are",
+    "GPTO is a dedicated trucking recruiting partner",
+    "We specialize in sourcing, qualifying, and converting CDL drivers",
+    "Data-driven approach built for modern fleets",
+    "",
+    "Slide 4 – What Makes Us Different",
+    "Not a job board — a full-service recruiting engine",
+    "Carrier-branded landing pages for every campaign",
+    "Live lead handoff with warm transfers",
+    "",
+    "Slide 5 – Our Process: Attract",
+    "Targeted digital ads across Facebook, Google, and job boards",
+    "Audience segmentation by region, endorsement, and experience",
+    "Creative assets tested and optimized weekly",
+    "",
+    "Slide 6 – Our Process: Qualify",
+    "Every applicant screened against your custom requirements",
+    "CDL class, endorsements, MVR, violations, home-time needs",
+    "Only qualified leads reach your recruiters",
+    "",
+    "Slide 7 – Our Process: Convert",
+    "Warm phone transfers directly to your recruiting team",
+    "SMS follow-up sequences to re-engage cold leads",
+    "CRM integration to track every touchpoint",
+    "",
+    "Slide 8 – Technology & Reporting",
+    "Real-time dashboard showing cost-per-lead and conversion",
+    "Monthly performance review with optimization roadmap",
+    "Full transparency — you own the data",
+    "",
+    "Slide 9 – Sample Campaign Results",
+    "Average CPL: $45–$85 depending on market and requirements",
+    "Qualified lead rate: 60–75% of total applicants",
+    "Time-to-hire reduced by an average of 12 days",
+    "",
+    "Slide 10 – Carrier Success Story",
+    "Regional carrier, 150 trucks, Midwest territory",
+    "Challenge: 30% driver turnover, understaffed by 22 drivers",
+    "Result: 18 hires in 90 days, CPL 38% below benchmark",
+    "",
+    "Slide 11 – Your Geography & Opportunity",
+    "Operating region: [Insert Geography]",
+    "Competitive recruiting landscape analysis",
+    "Top driver supply corridors identified for targeting",
+    "",
+    "Slide 12 – Audience Profile: Your Ideal Driver",
+    "Experience level: [Insert years required]",
+    "Endorsements: [Insert required endorsements]",
+    "Home time: [Insert home-time preference]",
+    "",
+    "Slide 13 – Recommended Campaign Package",
+    "Package: [Insert package tier]",
+    "Monthly ad spend + management included",
+    "Dedicated account manager assigned from day one",
+    "",
+    "Slide 14 – What's Included",
+    "Carrier-branded landing page with application funnel",
+    "Ad creative, copywriting, and A/B testing",
+    "Weekly optimization and bi-weekly check-in calls",
+    "",
+    "Slide 15 – Onboarding Timeline",
+    "Week 1: Discovery, creative brief, and landing page build",
+    "Week 2: Campaign launch and initial lead flow",
+    "Week 3+: Optimization, reporting, and scaling",
+    "",
+    "Slide 16 – Pricing & Investment",
+    "Flat monthly retainer — no per-lead fees that inflate your costs",
+    "Transparent pricing with no hidden setup fees",
+    "Flexible contract terms starting at 90 days",
+    "",
+    "Slide 17 – Partnership Terms",
+    "Minimum commitment: 90 days for meaningful data",
+    "Performance review at 45 days with optimization plan",
+    "Month-to-month renewal after initial term",
+    "",
+    "Slide 18 – Why Now",
+    "Driver supply is tightening heading into [current season]",
+    "Competitors in your lanes are already running targeted campaigns",
+    "Every week without a recruiting engine costs you drivers",
+    "",
+    "Slide 19 – What Happens Next",
+    "Sign engagement letter and complete onboarding questionnaire",
+    "Account manager schedules kickoff call within 48 hours",
+    "Campaign live within 10 business days",
+    "",
+    "Slide 20 – Next Step",
+    "Ready to move forward?",
+    "Contact: [GPTO Account Manager Name]",
+    "Email: [email] | Phone: [phone]"
+  ].join("\n");
+
+  document.getElementById("gamma-sample-btn").addEventListener("click", function () {
+    document.getElementById("gamma-deck-text").value = SAMPLE_TEMPLATE;
+    document.getElementById("gamma-deck-text").focus();
+  });
+
+  document.getElementById("gamma-deck-form").addEventListener("submit", function () {
+    document.getElementById("gamma-submit-btn").disabled = true;
+    document.getElementById("gamma-btn-text").textContent = "Generating…";
+    document.getElementById("gamma-btn-spinner").style.display = "inline-block";
+    document.getElementById("gamma-status-msg").style.display = "inline";
+  });
+}());
+</script>
+
+</body>
+</html>

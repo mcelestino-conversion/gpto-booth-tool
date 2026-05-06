@@ -1,0 +1,179 @@
+   try:
+        from gamma_client import generate_gamma_deck
+        print("[chain] Starting Gamma deck generation...")
+        carrier.gamma_status = "pending"
+        db.session.commit()
+
+        gamma_result = generate_gamma_deck(deck_text)
+
+        carrier.gamma_generation_id = gamma_result.get("generation_id")
+        carrier.gamma_deck_url      = gamma_result.get("gamma_url")
+        carrier.gamma_pdf_url       = gamma_result.get("pdf_url")
+        carrier.gamma_status        = gamma_result.get("status", "failed")
+        db.session.commit()
+
+        if gamma_result.get("status") == "failed":
+            log.error("[chain] Gamma generation failed: %s", gamma_result.get("error_message"))
+        else:
+            print(f"[chain] Gamma complete — url: {gamma_result.get('gamma_url')}")
+
+    except Exception as exc:
+        log.error("[chain] Step 4 (gamma) exception: %s", exc)
+        carrier.gamma_status = "failed"
+        try:
+            db.session.commit()
+        except Exception:
+            pass
+    # Chain continues regardless of Gamma outcome
+
+    # ------------------------------------------------------------------ #
+    # STEP 5 — Package Snapshot                                           #
+    # ------------------------------------------------------------------ #
+    try:
+        prompt_05 = load_prompt("05_snapshot.txt")
+        print(f"[chain] 05_snapshot.txt loaded — first 100 chars: {prompt_05[:100]!r}")
+        carrier.snapshot_status = "pending"
+        db.session.commit()
+
+        score_total     = carrier.score_total     or 0
+        technical_score = carrier.technical_score or 0
+        ai_search_score = carrier.ai_search_score or 0
+        intent_score    = carrier.intent_score    or 0
+        authority_score = carrier.authority_score or 0
+        growth_score    = carrier.growth_score    or 0
+
+        snapshot_input = (
+            prompt_05
+            + "\n\n--- PROPOSAL TO CONVERT ---\n"
+            + proposal_text
+            + "\n\n--- SCORE DATA ---\n"
+            + "Total: "     + str(score_total)
+            + "\nTechnical: " + str(technical_score)
+            + "\nAI Search: " + str(ai_search_score)
+            + "\nIntent: "    + str(intent_score)
+            + "\nAuthority: " + str(authority_score)
+            + "\nGrowth: "    + str(growth_score)
+        )
+
+        snapshot_html = run_prompt(snapshot_input, "snapshot", temperature=0.2, max_tokens=16000)
+        # Strip markdown code fences the model sometimes wraps the HTML in
+        snapshot_html = snapshot_html.strip()
+        if snapshot_html.startswith("```"):
+            snapshot_html = re.sub(r'^```[a-z]*\n?', '', snapshot_html)
+            snapshot_html = re.sub(r'\n?```$', '', snapshot_html).strip()
+        # Substitute logo placeholder with the actual base64 data URI
+        logo_data_uri = f"data:image/svg+xml;base64,{CIA_LOGO_B64}"
+        snapshot_html = snapshot_html.replace("{{LOGO_URL}}", logo_data_uri)
+        carrier.snapshot_html   = snapshot_html
+        carrier.snapshot_status = "complete"
+        db.session.commit()
+        print("[chain] Snapshot complete")
+
+    except Exception as exc:
+        log.error("[chain] Step 5 (snapshot) failed: %s", exc)
+        carrier.snapshot_status = "failed"
+        try:
+            db.session.commit()
+        except Exception:
+            pass
+    # Chain continues regardless of snapshot outcome
+
+    # ------------------------------------------------------------------ #
+    # STEP 6 — Teaser                                                     #
+    # ------------------------------------------------------------------ #
+    try:
+        prompt_04 = load_prompt("04_teaser.txt")
+        print(f"[chain] 04_teaser.txt loaded — first 100 chars: {prompt_04[:100]!r}")
+
+        company_name = carrier.company_name or carrier.domain or carrier.website_url
+
+        teaser_input = (
+            prompt_04
+            + "\n\n--- COMPANY NAME ---\n"
+            + company_name
+            + "\n\n--- APPRAISAL ---\n"
+            + appraisal_text
+            + "\n\n--- PROPOSAL ---\n"
+            + proposal_text
+        )
+
+        teaser_raw = run_prompt(teaser_input, "teaser")
+
+        carrier.teaser_subject_1 = teaser_raw
+        db.session.commit()
+
+    except Exception as exc:
+        log.error("[chain] Step 4 (teaser) failed: %s", exc)
+        carrier.teaser_subject_1 = f"FAILED: {exc}"
+        db.session.commit()
+        return
+
+
+# ------------------------------------------------------------------ #
+# STANDALONE — Regenerate Snapshot Only                               #
+# ------------------------------------------------------------------ #
+def regenerate_snapshot_only(carrier_id: str) -> None:
+    """Re-run Step 5 (Package Snapshot) using stored carrier data.
+
+    Loads the prompt fresh from disk each call so prompt edits take
+    effect immediately without restarting the server.
+    Does NOT re-fetch website content or re-run any other chain step.
+    """
+    from app import db
+    from models import Carrier
+
+    carrier = db.session.get(Carrier, carrier_id)
+    if not carrier:
+        raise ValueError(f"Carrier {carrier_id!r} not found")
+
+    proposal_text = carrier.proposal_text or ""
+    if not proposal_text.strip():
+        raise ValueError("No stored proposal text — run the full chain first")
+
+    try:
+        prompt_05 = load_prompt("05_snapshot.txt")
+        log.info("[regen-snapshot] 05_snapshot.txt loaded — first 100 chars: %r", prompt_05[:100])
+        carrier.snapshot_status = "pending"
+        db.session.commit()
+
+        score_total     = carrier.score_total     or 0
+        technical_score = carrier.technical_score or 0
+        ai_search_score = carrier.ai_search_score or 0
+        intent_score    = carrier.intent_score    or 0
+        authority_score = carrier.authority_score or 0
+        growth_score    = carrier.growth_score    or 0
+
+        snapshot_input = (
+            prompt_05
+            + "\n\n--- PROPOSAL TO CONVERT ---\n"
+            + proposal_text
+            + "\n\n--- SCORE DATA ---\n"
+            + "Total: "       + str(score_total)
+            + "\nTechnical: " + str(technical_score)
+            + "\nAI Search: " + str(ai_search_score)
+            + "\nIntent: "    + str(intent_score)
+            + "\nAuthority: " + str(authority_score)
+            + "\nGrowth: "    + str(growth_score)
+        )
+
+        snapshot_html = run_prompt(snapshot_input, "snapshot", temperature=0.2, max_tokens=16000)
+        snapshot_html = snapshot_html.strip()
+        if snapshot_html.startswith("```"):
+            snapshot_html = re.sub(r'^```[a-z]*\n?', '', snapshot_html)
+            snapshot_html = re.sub(r'\n?```$', '', snapshot_html).strip()
+        logo_data_uri = f"data:image/svg+xml;base64,{CIA_LOGO_B64}"
+        snapshot_html = snapshot_html.replace("{{LOGO_URL}}", logo_data_uri)
+
+        carrier.snapshot_html   = snapshot_html
+        carrier.snapshot_status = "complete"
+        db.session.commit()
+        log.info("[regen-snapshot] Snapshot regenerated for carrier %s", carrier_id)
+
+    except Exception as exc:
+        log.error("[regen-snapshot] Failed for carrier %s: %s", carrier_id, exc)
+        carrier.snapshot_status = "failed"
+        try:
+            db.session.commit()
+        except Exception:
+            pass
+        raise

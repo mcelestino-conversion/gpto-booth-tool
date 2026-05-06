@@ -1,0 +1,77 @@
+Two small UX changes on the booth tool.
+
+═══════════════════════════════════════════════════════════════════
+HARD CONSTRAINTS
+═══════════════════════════════════════════════════════════════════
+
+- Do NOT modify any backend logic, routes, or chain
+- Do NOT modify the database schema
+- Frontend template and minor route logic only
+
+═══════════════════════════════════════════════════════════════════
+
+## Change 1 — Carrier dropdown should default to "View Carrier" placeholder
+
+Currently when the page loads, the dropdown auto-selects the most 
+recent carrier and the page shows that carrier's data. This means 
+prospects standing next to staff at the booth can see previous 
+prospects' carrier names.
+
+Change behaviour:
+
+- Add a placeholder option at the top of the carrier dropdown:
+  <option value="" selected>View Carrier</option>
+
+- This option should always appear at the top of the list, before 
+  any actual carrier options
+
+- When the page loads with no carrier_id query parameter, no 
+  carrier should be auto-selected. The dropdown shows "View Carrier" 
+  as the visible value, and the tabs show empty/blank state (or a 
+  message like "Select a carrier to view")
+
+- When the user selects an actual carrier from the dropdown, the 
+  page navigates to that carrier as it does now
+
+- The auto-select-most-recent behaviour should be REMOVED from 
+  app.py's index() route. Only show carrier data when a 
+  carrier_id is explicitly in the URL.
+
+Implementation hints:
+- In app.py index() route, remove the block that does:
+  if carrier is None and carriers:
+      carrier = carriers[0]
+      carrier_id = str(carrier.carrier_id) if carrier else None
+  Replace with: leave carrier as None if no carrier_id provided
+
+- In templates/index.html:
+  - Add the placeholder option to the carrier select element
+  - Add a fallback display for when carrier is None (e.g. 
+    "Select a carrier to view internal appraisal" on each tab)
+
+- The Input tab should still work normally — it doesn't need a 
+  carrier selected to function
+
+## Change 2 — Update URL placeholder text
+
+In templates/index.html, find the URL input field on the Input tab.
+
+Currently the placeholder shows: oakleytransport.com (or similar)
+
+Change the placeholder to: truckinggpto.com
+
+This is a generic placeholder so booth visitors don't see real 
+client names in the form.
+
+═══════════════════════════════════════════════════════════════════
+
+After implementing:
+
+1. Show me the modified index() route in app.py
+2. Show me the changed lines in templates/index.html (just the 
+   relevant sections — dropdown placeholder, carrier null state 
+   handling, URL placeholder)
+3. Confirm both changes don't affect any backend chain logic
+
+Don't redeploy yet — I'll trigger the redeploy after reviewing 
+the changes.

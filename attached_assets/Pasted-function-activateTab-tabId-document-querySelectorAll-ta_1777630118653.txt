@@ -1,0 +1,120 @@
+function activateTab(tabId) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.remove(...ACTIVE_TAB_CLASSES);
+        btn.classList.add(...INACTIVE_TAB_CLASSES);
+      });
+
+      const panel = document.getElementById('panel-' + tabId);
+      if (panel) panel.classList.add('active');
+
+      const btn = document.querySelector('[data-tab="' + tabId + '"]');
+      if (btn) {
+        btn.classList.add(...ACTIVE_TAB_CLASSES);
+        btn.classList.remove(...INACTIVE_TAB_CLASSES);
+      }
+
+      const url = new URL(window.location);
+      url.searchParams.set('tab', tabId);
+      {% if carrier_id %}
+      url.searchParams.set('carrier_id', '{{ carrier_id }}');
+      {% endif %}
+      history.replaceState(null, '', url);
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => activateTab(btn.dataset.tab));
+    });
+
+    // Initialise with server-selected tab
+    const initialTab = '{{ active_tab }}';
+    activateTab(initialTab);
+
+    // ── Carrier selector ────────────────────────────────────
+    const carrierSelect = document.getElementById('carrier-select');
+    if (carrierSelect) {
+      carrierSelect.addEventListener('change', function () {
+        const url = new URL(window.location);
+        url.searchParams.set('carrier_id', this.value);
+        window.location = url;
+      });
+    }
+
+    // ── Render markdown in all prose-content elements ───────
+    if (typeof marked !== 'undefined') {
+      marked.use({ breaks: false, gfm: true });
+      document.querySelectorAll('.prose-content').forEach(function (el) {
+        var raw = el.textContent;
+        if (raw.trim()) {
+          el.innerHTML = marked.parse(raw);
+        }
+      });
+    }
+
+    // ── Generate Appraisal — loading state ─────────────────
+    const appraisalForm = document.getElementById('appraisal-form');
+    if (appraisalForm) {
+      appraisalForm.addEventListener('submit', () => {
+        const btn = document.getElementById('generate-btn');
+        const msg = document.getElementById('generating-msg');
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = 'Generating — this takes around 3 minutes…';
+          btn.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+          btn.classList.add('bg-blue-400', 'cursor-not-allowed');
+        }
+        if (msg) msg.classList.remove('hidden');
+      });
+    }
+
+    // ── Form reset ──────────────────────────────────────────
+    const resetBtn = document.getElementById('reset-btn');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', () => {
+        document.getElementById('appraisal-form').reset();
+      });
+    }
+
+    // ── Site Fetch Debug — chevron + content toggle ─────────
+    const fetchDebug = document.getElementById('fetch-debug');
+    if (fetchDebug) {
+      const chevron = fetchDebug.querySelector('.fetch-chevron');
+      fetchDebug.addEventListener('toggle', () => {
+        if (chevron) chevron.style.transform = fetchDebug.open ? 'rotate(90deg)' : '';
+      });
+    }
+
+    function toggleFullContent() {
+      const rest = document.getElementById('fetch-content-rest');
+      const btn = document.getElementById('toggle-full-content');
+      if (!rest || !btn) return;
+      const hidden = rest.classList.toggle('hidden');
+      btn.textContent = hidden ? 'Show full content' : 'Hide full content';
+    }
+
+    // ── Copy to clipboard ───────────────────────────────────
+    document.querySelectorAll('.copy-btn').forEach(btn => {
+      btn.addEventListener('click', function () {
+        const targetId = this.dataset.target;
+        const el = document.getElementById(targetId);
+        if (!el) return;
+        navigator.clipboard.writeText(el.textContent.trim()).then(() => {
+          const orig = this.textContent;
+          this.textContent = 'Copied!';
+          this.classList.add('text-green-600');
+          this.classList.remove('text-blue-600');
+          setTimeout(() => {
+            this.textContent = orig;
+            this.classList.remove('text-green-600');
+            this.classList.add('text-blue-600');
+          }, 1800);
+        }).catch(() => {
+          this.textContent = 'Copy failed';
+          setTimeout(() => { this.textContent = 'Copy to clipboard'; }, 1800);
+        });
+      });
+    });
+  </script>
+
+</body>
+</html>

@@ -1,0 +1,135 @@
+Fix the Current Position Scorecard so it accurately maps 
+to the carrier's actual pillar scores, and ensure the 
+summary line below it reflects the real pattern.
+
+═══════════════════════════════════════════════════════════════════
+HARD CONSTRAINTS
+═══════════════════════════════════════════════════════════════════
+
+- Make changes ONLY to prompts/05_snapshot.txt
+- Do NOT modify chain logic, database, or routes
+- The scorecard values must derive from actual pillar scores
+
+═══════════════════════════════════════════════════════════════════
+
+In prompts/05_snapshot.txt, find the SECTION 1 — HERO scorecard 
+panel specification. Replace it entirely with this new version:
+
+═══════════════════════════════════════════════════════════════════
+
+CURRENT POSITION SCORECARD PANEL:
+
+- Background: rgba(0,0,0,0.4); padding: 24px 28px; border-radius: 8px; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center;
+- Title: "CURRENT POSITION SCORECARD" — #C41230, Montserrat 800, 11px, uppercase, letter-spacing: 0.15em; margin-bottom: 16px
+
+CRITICAL: The five funnel stage values MUST be derived from 
+the actual pillar scores in the SCORE DATA section below. 
+Do NOT invent values or use defaults.
+
+MAPPING LOGIC — calculate each funnel stage value from the 
+pillar scores:
+
+Stage 1 — Career Research:
+  Average of (Content Authority score + AI & Search Signal Clarity score) / 2
+  
+Stage 2 — Employer Discovery:
+  Average of (Technical Readiness score + AI & Search Signal Clarity score) / 2
+  
+Stage 3 — Role & Route Segmentation:
+  Average of (Content Authority score + Intent Capture score) / 2
+  
+Stage 4 — AI/Search Readiness:
+  Direct value: AI & Search Signal Clarity score
+  
+Stage 5 — Evaluation & Application Strength:
+  Average of (Intent Capture score + Growth Readiness score) / 2
+
+THRESHOLD RULES — convert each calculated stage value to 
+a badge and level:
+
+If calculated value >= 75:
+  Badge = "Strong" (green #1A7A4A background)
+  Level = "High"
+
+If calculated value >= 55 and < 75:
+  Badge = "Partial" (amber #E07B00 background)
+  Level = "Medium"
+
+If calculated value < 55:
+  Badge = "Weak" (red #C41230 background)
+  Level = "Low"
+
+Five rows, one per funnel stage — each row is a CSS grid: 
+auto | auto | 1fr; align-items: center; gap: 8px; margin-bottom: 10px
+
+Row labels (Open Sans, 12px, white):
+  1. Career Research
+  2. Employer Discovery
+  3. Role & Route Segmentation
+  4. AI/Search Readiness
+  5. Evaluation & Application Strength
+
+Badge (pill): Montserrat 700, 10px, white, padding: 3px 10px, 
+border-radius: 10px
+
+Level text beside badge: Open Sans, 11px, rgba(255,255,255,0.7) 
+— "Low" / "Medium" / "High"
+
+═══════════════════════════════════════════════════════════════════
+
+SUMMARY LINE AT BOTTOM OF SCORECARD PANEL:
+
+- italic white line, 12px, opacity: 0.9
+
+This summary MUST be dynamically generated based on the five 
+calculated stage values. Do NOT use a hardcoded default.
+
+CONSTRUCT THE SUMMARY:
+
+Step 1 — identify the strongest funnel zone:
+  - Top of funnel = Career Research + Employer Discovery
+  - Middle of funnel = Role & Route Segmentation + AI/Search Readiness
+  - Bottom of funnel = Evaluation & Application Strength
+
+Step 2 — calculate average for each zone
+
+Step 3 — write a single sentence (max 12 words) that names:
+  - Where the carrier is strongest (highest average zone)
+  - Where the gap is (lowest average zone)
+
+EXAMPLES (use these patterns, adapt wording):
+
+If top zone is strongest, bottom zone is weakest:
+  "Top-funnel strong. Application readiness is the main gap."
+
+If bottom zone is strongest, top zone is weakest:
+  "Bottom-funnel strong. Earlier-stage visibility is the gap."
+
+If middle zone is strongest, top zone is weakest:
+  "Mid-funnel solid. Discovery and research need attention."
+
+If middle zone is strongest, bottom zone is weakest:
+  "Mid-funnel solid. Application readiness is the gap."
+
+If all zones are weak (averages all below 55):
+  "Significant gaps across the funnel. Foundation work needed."
+
+If all zones are strong (averages all above 75):
+  "Solid across the funnel with targeted optimisation opportunities."
+
+═══════════════════════════════════════════════════════════════════
+
+ADD THIS RULE near the top of the prompt (after the CORE RULES 
+section):
+
+"DATA INTEGRITY RULE: All scorecard values, badges, levels, 
+and summary lines MUST mathematically derive from the actual 
+pillar scores provided. Never invent values. Never output a 
+summary that contradicts the calculated scorecard pattern. 
+If you cannot calculate a value because data is missing, 
+omit the row entirely rather than guess."
+
+═══════════════════════════════════════════════════════════════════
+
+After updating the prompt, confirm the changes. Don't trigger 
+a test — I'll do regenerate-snapshot myself.

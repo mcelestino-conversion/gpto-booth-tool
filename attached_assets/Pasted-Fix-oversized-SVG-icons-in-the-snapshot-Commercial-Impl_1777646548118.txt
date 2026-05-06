@@ -1,0 +1,67 @@
+Fix oversized SVG icons in the snapshot Commercial 
+Implications row. Currently the "Build Recruiting Efficiency" 
+icon (or another tile's icon) is rendering at full page 
+size in the middle of the snapshot, breaking the layout.
+
+In prompts/05_snapshot.txt, find the SECTION 3 — COMMERCIAL 
+& HIRING IMPLICATIONS section.
+
+Update the SVG icon specifications to enforce strict 
+dimensions:
+
+REPLACE the current SVG instructions for each tile with 
+this enhanced version. Every SVG MUST include explicit 
+width and height attributes:
+
+═══════════════════════════════════════════════════════════════════
+
+CRITICAL SVG SIZING RULE:
+
+Every SVG icon in the Commercial Implications row MUST have:
+- Explicit width="16" attribute
+- Explicit height="16" attribute  
+- Be wrapped in the circular icon container (32px diameter)
+
+The container holding each SVG MUST have:
+- width: 32px
+- height: 32px
+- display: flex
+- align-items: center
+- justify-content: center
+- overflow: hidden
+- background: linear-gradient(135deg, #C41230, #6B2D8B)
+- border-radius: 50%
+
+Example correct format for each tile icon:
+
+<div style="width:32px;height:32px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:linear-gradient(135deg,#C41230,#6B2D8B);border-radius:50%;margin:0 auto 6px;">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2">
+    [icon paths here]
+  </svg>
+</div>
+
+The width="16" height="16" on the SVG itself is NON-NEGOTIABLE. 
+Without it, browsers may render the SVG at its viewBox 
+dimensions (24x24) or, worse, at the parent container's 
+available space — which can produce massively oversized 
+icons that break the page layout.
+
+═══════════════════════════════════════════════════════════════════
+
+Apply this same fix to all six implication tile SVGs:
+- Tile 1: magnifying glass
+- Tile 2: person
+- Tile 3: route
+- Tile 4: checkmark
+- Tile 5: lightning
+- Tile 6: chart
+
+Also add this rule near the top of the prompt (in CORE RULES):
+
+"SVG SIZING REQUIREMENT: Every SVG element in the output 
+MUST include explicit width and height attributes. Never 
+output an SVG without these attributes — browsers may 
+render it at unexpected sizes that break the layout."
+
+After updating the prompt, confirm changes. I'll regenerate-
+snapshot to test.

@@ -1,0 +1,59 @@
+What the User Sees (UI)
+On the first page of the tool, above the URL field:
+A new input box labeled something like:
+“user password”
+A small blue “Submit” button next to that password field.
+Below that, the existing:
+URL field
+Main Submit button (the one that runs the full pass/appraisal).
+So visually:
+Speakeasy password [input] [blue Submit]
+URL [input]
+Main Submit (existing button)
+2. What Happens Behind the Scenes (Logic)
+A. When the user enters a password
+User types a password (e.g., “Bellagio”) into the Speakeasy field.
+User clicks the Speakeasy Submit button.
+The tool:
+Looks up that password in an internal mapping/database containing at least:
+Password → Carrier URL
+(You don’t strictly need carrier name; URL + password is enough per Speaker 1.)
+Auto‑populates the URL field with the matched URL.
+Programmatically triggers the main submit action (as if the user had typed the URL and clicked the normal submit).
+Result:
+The system runs the full appraisal / full pass for that carrier, using the looked‑up URL.
+Outputs all the same data it would if the user had entered the URL manually.
+Speaker 1’s description in short:
+Enter password → click Submit → tool finds URL → fills URL box → clicks main Submit → does the full pass.
+B. When the user enters URL directly (no password)
+Existing behavior remains:
+User pastes a URL into the URL field.
+Clicks the main Submit.
+Tool runs the full pass and produces the output.
+The password flow is additive, not replacing the URL flow.
+C. Error / Edge Cases
+You also need to define what happens when things go wrong:
+Invalid or unknown password
+Show a clear message: e.g.,
+“Password not recognized. Please check and try again.”
+Do not silently fail or just do nothing.
+Password exists but URL missing/broken
+Show something like:
+“We couldn’t retrieve data for this carrier. Please check the URL or try manual entry.”
+This ties into the requirement that:
+If something cannot be pulled, the tool must explicitly flag it, not imply “no data / no website.”
+3. Data You Need Behind It
+You need a simple internal data structure (DB, table, JSON, whatever fits your stack) with at least:
+password (e.g., “Bellagio”)
+carrier URL
+Optional but useful:
+carrier name
+any metadata/flags for scraping
+The tool’s password Submit logic is:
+Take password input.
+Look up password in this structure.
+If found → populate URL field + trigger main submit.
+If not found → display clear error.
+4. Behavioral Summary You Can Give to a Dev
+If you’re explaining it quickly to a dev, you can say:
+“Add a ‘Speakeasy password’ field above the URL. When a user enters a valid password and hits its submit, look up that password in our password–URL table, fill the URL field, and then automatically call the same handler as the main submit so it runs the full pass. If the password is invalid or the URL can’t be pulled, show a clear error instead of silently failing.”

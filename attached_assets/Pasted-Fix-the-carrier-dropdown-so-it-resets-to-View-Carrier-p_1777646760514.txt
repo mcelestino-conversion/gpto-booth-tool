@@ -1,0 +1,60 @@
+Fix the carrier dropdown so it resets to "View Carrier" 
+placeholder when the user navigates to the Input tab.
+
+Currently when a user is viewing a carrier (e.g. Internal 
+Appraisal) and clicks back to the Input tab, the dropdown 
+still shows the previously-selected carrier name. It should 
+reset to the "View Carrier" placeholder when on the Input tab.
+
+═══════════════════════════════════════════════════════════════════
+HARD CONSTRAINTS
+═══════════════════════════════════════════════════════════════════
+
+- Do NOT modify backend chain logic
+- Frontend template changes only
+- Don't break the existing dropdown behaviour on other tabs
+
+═══════════════════════════════════════════════════════════════════
+
+In templates/index.html, find the carrier dropdown <select> 
+element.
+
+Update the rendering logic so that when active_tab == "input", 
+the dropdown's selected option is the placeholder "View Carrier" 
+regardless of which carrier is in the URL.
+
+Implementation approach — modify the template logic:
+
+For each <option> in the dropdown, the "selected" attribute 
+should only apply if:
+- active_tab is NOT "input"
+- AND the option's carrier_id matches the current carrier_id
+
+If active_tab == "input", the placeholder option should be 
+selected and no carrier option should be selected.
+
+Example pseudo-template logic:
+
+<select onchange="navigateToCarrier(this.value)">
+  <option value="" {% if active_tab == "input" or not carrier %}selected{% endif %}>View Carrier</option>
+  {% for c in carriers %}
+    <option value="{{ c.carrier_id }}" 
+      {% if active_tab != "input" and carrier and c.carrier_id == carrier.carrier_id %}selected{% endif %}>
+      {{ c.company_name }}
+    </option>
+  {% endfor %}
+</select>
+
+This ensures:
+- On Input tab: "View Carrier" placeholder is always selected
+- On other tabs: the current carrier is selected
+- Switching to Input tab from any other tab: dropdown resets
+
+Also confirm the existing navigation logic for Input tab — 
+when a user clicks the Input tab from a carrier-active page, 
+the URL should be /?tab=input WITHOUT the carrier_id parameter, 
+OR the index() route in app.py should handle the case where 
+both carrier_id and tab=input are present (in which case, 
+prefer the input tab and don't show carrier data).
+
+After implementing, confirm the changes. Don't redeploy yet.

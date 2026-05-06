@@ -1,0 +1,63 @@
+Fix the scorecard summary line in the Package Snapshot. 
+The bottom italic line is currently hardcoded as 
+"Bottom-funnel strong. Earlier-stage visibility is the gap."
+regardless of what the scorecard above actually shows.
+
+For Marten Transport, the scorecard shows the OPPOSITE:
+- Career Research: Strong (top of funnel)
+- Evaluation & Application: Weak (bottom of funnel)
+
+Yet the summary still says "Bottom-funnel strong" — directly 
+contradicting the visible data.
+
+In prompts/05_snapshot.txt, find the SECTION 1 — HERO scorecard 
+panel section. Update the bottom italic line specification:
+
+REPLACE the current instruction:
+"Bottom of panel: italic white line, 12px, opacity: 0.9
+Default (adapt to this carrier): 'Bottom-funnel strong. 
+Earlier-stage visibility is the gap.'"
+
+WITH:
+
+"Bottom of panel: italic white line, 12px, opacity: 0.9
+
+This summary MUST be dynamically generated based on the actual 
+scorecard values shown above. Do NOT use a hardcoded default.
+
+Logic for the summary:
+- Identify which funnel stages show as Strong, Partial, and Weak
+- Career Research and Employer Discovery = early-stage / top-of-funnel
+- Role & Route Segmentation and AI/Search Readiness = mid-funnel
+- Evaluation & Application Strength = bottom-of-funnel
+
+Construct a one-sentence summary identifying:
+1. Where the carrier is strongest (which stage range)
+2. Where the gap is (which stage range is weakest)
+
+Examples for different patterns:
+- If top is strong, bottom is weak: 'Top-funnel strong. 
+  Application readiness is the gap.'
+- If bottom is strong, top is weak: 'Bottom-funnel strong. 
+  Earlier-stage visibility is the gap.'
+- If middle is weak: 'Discovery and application are stronger 
+  than role segmentation and search readiness.'
+- If most are weak: 'Significant gaps across the funnel — 
+  foundation work needed first.'
+- If most are strong: 'Solid funnel with optimisation 
+  opportunities in [specific weak stage].'
+
+The summary must accurately reflect the scorecard pattern 
+shown above. Never output a summary that contradicts the 
+visible scorecard."
+
+Also add this critical instruction near the top of the prompt:
+
+"DATA INTEGRITY RULE: All scorecard values, summary lines, 
+and interpretive statements must be internally consistent. 
+Never output a sentence that contradicts data shown elsewhere 
+in the snapshot. If the scorecard shows Career Research as 
+Strong, the summary cannot say earlier stages are weak."
+
+After updating the prompt, confirm changes. I'll trigger a 
+regenerate-snapshot to test.
